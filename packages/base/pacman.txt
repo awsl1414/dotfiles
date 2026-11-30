@@ -25,6 +25,7 @@ pipewire-jack
 noise-suppression-for-voice
 
 # 开发
+mise
 uv
 go
 bun
