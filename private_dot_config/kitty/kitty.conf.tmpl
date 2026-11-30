@@ -1,0 +1,71 @@
+# ---------- 字体 ----------
+font_family  Maple Mono NF CN
+font_size    12
+
+# ---------- 外观 ----------
+include themes/Catppuccin-Macchiato.conf
+
+# 由窗口管理器绘制标题栏与边框。Wayland 的 KDE 使用服务端装饰，
+# yes / titlebar-only 会强制转为客户端装饰，与桌面其它窗口不一致。
+# 此项 reload 时效果未定义，改动后需重启 kitty。
+hide_window_decorations no
+
+cursor_shape          beam
+# 0 = 不闪烁；负值表示跟随系统
+cursor_blink_interval 0
+enable_audio_bell     no
+
+window_padding_width 8
+background_opacity   0.97
+# 允许 ctrl+shift+a>m / ctrl+shift+a>l 运行时调整透明度，有少量性能开销
+dynamic_background_opacity yes
+
+# 窗口/标签中至少多少个窗口时才确认关闭；0 = 不确认
+confirm_os_window_close 0
+
+# ---------- 标签栏 ----------
+tab_bar_style       powerline
+tab_powerline_style slanted
+# 默认 bold-italic，改为仅加粗
+active_tab_font_style bold
+
+# ---------- 滚动 ----------
+scrollback_lines 10000
+
+# ---------- 文本与链接 ----------
+# 选中即复制到系统剪贴板。注意：本机所有程序（含浏览器）都能读取剪贴板，
+# 需要隔离时可改为 copy_on_select a1，再用 paste_from_buffer a1 粘贴。
+copy_on_select        clipboard
+strip_trailing_spaces smart
+# 比默认多包含冒号，双击可选中 IP:端口、URL 等
+select_by_word_characters :@-./_~?&=%+#
+
+# ---------- 远程控制 ----------
+# socket-only：只接受本机 socket 请求，拒绝来自 TTY 的远程控制请求；
+# shell_integration 默认已启用，无需显式设置。
+allow_remote_control socket-only
+{{ if eq .chezmoi.os "linux" }}
+# XDG_RUNTIME_DIR 是 0700 的私有目录，避免像 /tmp 那样被其他用户访问；
+# kitty 会在路径末尾自动追加 -{kitty_pid}
+listen_on unix:$XDG_RUNTIME_DIR/kitty
+{{ else if eq .chezmoi.os "darwin" }}
+# macOS 的 $TMPDIR 是每用户私有的临时目录
+listen_on unix:$TMPDIR/kitty
+{{ end }}
+
+# ---------- 键位 ----------
+# 其余全部沿用 kitty 默认键（kitty_mod = ctrl+shift）：
+#   ctrl+shift+t / q        新建 / 关闭标签
+#   ctrl+shift+enter / w    新建 / 关闭分屏
+#   ctrl+shift+方向键       切换标签
+#   ctrl+shift+] / [        循环切换分屏
+#   ctrl+shift+f / b        分屏前移 / 后移
+#   ctrl+shift+c / v        复制 / 粘贴
+#   ctrl+shift+equal/minus/backspace  字体大小
+#   ctrl+shift+/            搜索回滚缓冲
+#   ctrl+shift+f5           重新加载配置
+{{ if eq .chezmoi.os "linux" }}
+include keybindings/linux.conf
+{{ else if eq .chezmoi.os "darwin" }}
+include keybindings/macos.conf
+{{ end }}
