@@ -2,3 +2,5 @@
 .vscode/
 *.bak
 .mcp.json
+tmp/
+.tmp/
