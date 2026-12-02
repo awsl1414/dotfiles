@@ -49,6 +49,15 @@ chezmoi update                     # git pull 后 apply
 
 仓库根的普通目录（没有 `dot_` / `private_` 前缀）会被当成目标目录部署，新增同级目录时要同时写进 ignore。
 
+## kitty 与 SSH
+
+kitty 把 `TERM` 设为 `xterm-kitty`。远端缺这个 terminfo 时，`clear`、行编辑、光标定位全部失效，报 `'xterm-kitty': unknown terminal type.`。两边各有对策：
+
+- **Arch**：base 清单里的 `kitty-terminfo` 包（官方 `extra`，只含 terminfo，依赖仅 ncurses）保证本机作为 SSH 目标时可用。它与本机是否使用 kitty 无关。
+- **macOS**：brew 没有独立的 terminfo 包，kitty 以 cask 形式装进 `/Applications`，不写系统 terminfo 数据库。改为在 kitty 窗口中把 `ssh` 别名为 `kitty +kitten ssh`，由 kitten 在连接时把 terminfo 传到目标机。别名只在 `KITTY_WINDOW_ID` 存在时生效，其他终端保持原生 `ssh`。
+
+脚本、`.mcp.json` 里的 SSH 工具等非交互调用不经过 kitten，需要 `TERM=xterm-kitty` 时得自行保证远端有 terminfo。
+
 ## 脚本
 
 `.chezmoiscripts/` 按文件名前缀排序执行：
@@ -87,17 +96,25 @@ chezmoi update                     # git pull 后 apply
 
 ## 编译器缓存 kache
 
-`kache`（AUR `kache-bin`，二进制在 `/usr/bin/kache`）替代 ccache，同时缓存 Rust 与 C/C++。相关配置分三处，缺一不可：
+`kache` 替代 ccache，同时缓存 Rust 与 C/C++。安装来源按平台不同，但配置完全共用：
+
+- Arch：AUR `kache-bin`（同时提供 x86_64 与 aarch64），二进制在 `/usr/bin/kache`
+- macOS：brew `kunobi-ninja/kunobi/kache`（不在核心仓库，需 tap），二进制在 `/opt/homebrew/bin/kache`
+
+相关配置分三处，缺一不可：
 
 - `dot_zshrc.tmpl`：把 `~/.local/lib/kache/shims` 前置到 PATH，并设置 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER`
-- `dot_cargo/config.toml`：`rustc-wrapper = "kache"`，`rustdoc` 指向 shim
+- `dot_cargo/config.toml.tmpl`：`rustc-wrapper = "kache"`，`rustdoc` 指向 shim（路径用 `.chezmoi.homeDir`，两平台的家目录不同）
 - `dot_makepkg.conf.tmpl`：`BUILDENV` 必须写 `!ccache`，并前置 shim 目录到 PATH
 
-三个坑：
+shim 目录在两个平台都是 `~/.local/lib/kache/shims`，各自指向本平台的 kache 二进制。
 
-1. **不能同时启用 ccache**。两者都是 `cc` 的 shim，且各自沿 PATH 反查真编译器，macOS/Arch 上同时存在会让它们互相调用成环，报 `kache is running inside N other kache wrappers`，编译直接失败。所以 `BUILDENV` 里是 `!ccache` 而不是 `ccache`。
+四个坑：
+
+1. **不能同时启用 ccache**。两者都是 `cc` 的 shim，且各自沿 PATH 反查真编译器，同时存在会让它们互相调用成环，报 `kache is running inside N other kache wrappers`，编译直接失败。所以 `BUILDENV` 里是 `!ccache` 而不是 `ccache`。
 2. **`makepkg.conf` 里的 PATH 不能省**。`~/.zshrc` 的 PATH 前置只对交互 shell 生效；systemd 服务、非登录 shell、部分 CI 不加载 zshrc，此时 makepkg 的 `cc` 会绕过 kache 落到 `/usr/bin/cc`。在配置里显式前置可覆盖这些场景。
-3. **升级 kache 后要用 `kache init --shims --force` 重建 shim**。AUR 安装把二进制放在 `/usr/bin/kache`，而旧 shim 可能仍指向已删除的 `~/.cargo/bin/kache`，表现为 `cc` 静默绕过 kache（编译照常成功但没有缓存）。`kache doctor` 会列出自检项，`Binary` 与 `C/C++ shims` 两行都应为 ✓。
+3. **`rustc-wrapper = "kache"` 要求 `kache` 在 PATH 中**。只写配置不配 PATH 时，cargo 直接报 `No such file or directory (os error 2)`，不是静默降级。zshrc 那段 PATH 前置正是保证这一点。
+4. **升级或更换安装方式后要重建 shim**。AUR 装到 `/usr/bin/kache`、brew 装到 `/opt/homebrew/bin/kache`，旧 shim 可能仍指向已删除的 `~/.cargo/bin/kache`，表现为 `cc` 静默绕过 kache（编译照常成功但没有缓存）。执行 `kache init --shims --force` 重建；`kache doctor` 里 `Binary` 与 `C/C++ shims` 都应为 ✓。
 
 `kache daemon install` 会重写 `~/.config/systemd/user/kache.service`，同样用于修正升级后指向旧路径的服务文件。
 
