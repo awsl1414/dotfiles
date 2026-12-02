@@ -85,6 +85,22 @@ chezmoi update                     # git pull 后 apply
 
 `packages/` 整目录被 ignore，只作为数据源。
 
+## 编译器缓存 kache
+
+`kache`（AUR `kache-bin`，二进制在 `/usr/bin/kache`）替代 ccache，同时缓存 Rust 与 C/C++。相关配置分三处，缺一不可：
+
+- `dot_zshrc.tmpl`：把 `~/.local/lib/kache/shims` 前置到 PATH，并设置 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER`
+- `dot_cargo/config.toml`：`rustc-wrapper = "kache"`，`rustdoc` 指向 shim
+- `dot_makepkg.conf.tmpl`：`BUILDENV` 必须写 `!ccache`，并前置 shim 目录到 PATH
+
+三个坑：
+
+1. **不能同时启用 ccache**。两者都是 `cc` 的 shim，且各自沿 PATH 反查真编译器，macOS/Arch 上同时存在会让它们互相调用成环，报 `kache is running inside N other kache wrappers`，编译直接失败。所以 `BUILDENV` 里是 `!ccache` 而不是 `ccache`。
+2. **`makepkg.conf` 里的 PATH 不能省**。`~/.zshrc` 的 PATH 前置只对交互 shell 生效；systemd 服务、非登录 shell、部分 CI 不加载 zshrc，此时 makepkg 的 `cc` 会绕过 kache 落到 `/usr/bin/cc`。在配置里显式前置可覆盖这些场景。
+3. **升级 kache 后要用 `kache init --shims --force` 重建 shim**。AUR 安装把二进制放在 `/usr/bin/kache`，而旧 shim 可能仍指向已删除的 `~/.cargo/bin/kache`，表现为 `cc` 静默绕过 kache（编译照常成功但没有缓存）。`kache doctor` 会列出自检项，`Binary` 与 `C/C++ shims` 两行都应为 ✓。
+
+`kache daemon install` 会重写 `~/.config/systemd/user/kache.service`，同样用于修正升级后指向旧路径的服务文件。
+
 ## 首次使用与验证
 
 新机器先 `chezmoi init`，再 `chezmoi apply`。没有终端（脚本、CI）时 init 要加 `--promptDefaults`，否则 `promptChoiceOnce` 打不开 `/dev/tty`，init 直接失败。`apply` 没有这个 flag；未 init 就 apply 会打印 `config file template has changed` 警告并继续，档位取 `.chezmoidata.yaml` 的默认值，且不会生成配置文件。

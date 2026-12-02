@@ -14,10 +14,9 @@ axel
 zoxide
 ghostty
 
-# 输入法
+# 输入法：fcitx5-im 为 fcitx5/fcitx5-configtool/fcitx5-gtk/fcitx5-qt 组包。
+# 中州韵（fcitx5-rime 及 rime-ice 等方案）已由 AUR 的 wetypex 取代
 fcitx5-im
-fcitx5-rime
-rime-ice-pinyin-git
 
 # 音频
 pipewire-jack

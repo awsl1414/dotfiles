@@ -1,0 +1,21 @@
+[source.crates-io]
+replace-with = 'rsproxy-sparse'
+[source.rsproxy]
+registry = "https://rsproxy.cn/crates.io-index"
+[source.rsproxy-sparse]
+registry = "sparse+https://rsproxy.cn/index/"
+[registries.rsproxy]
+index = "https://rsproxy.cn/crates.io-index"
+[net]
+git-fetch-with-cli = true
+
+# kache：rustc-wrapper 拦截 rustc，rustdoc 走 shim，HOST_CC/HOST_CXX
+# 让 build script 的 C/C++ 编译也进缓存
+[build]
+rustdoc = "{{ .chezmoi.homeDir }}/.local/lib/kache/shims/rustdoc"
+rustc-wrapper = "kache"
+
+[env]
+HOST_CC = "kache cc"
+HOST_CXX = "kache c++"
+CC_KNOWN_WRAPPER_CUSTOM = "kache"
