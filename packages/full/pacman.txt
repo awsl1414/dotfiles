@@ -19,6 +19,7 @@ kitty
 # 开发
 rustup
 shellcheck
+golangci-lint
 
 # 图形
 lib32-mesa

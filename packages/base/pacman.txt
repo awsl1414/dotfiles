@@ -29,4 +29,3 @@ mise
 uv
 go
 bun
-golangci-lint
