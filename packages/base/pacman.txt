@@ -13,6 +13,9 @@ axel
 # 终端/shell
 zoxide
 ghostty
+# 只含 xterm-kitty terminfo。作为 SSH 目标时，远端 TERM=xterm-kitty
+# 需要它才能正常执行 clear 等命令；与是否在本机用 kitty 无关
+kitty-terminfo
 
 # 输入法：fcitx5-im 为 fcitx5/fcitx5-configtool/fcitx5-gtk/fcitx5-qt 组包。
 # 中州韵（fcitx5-rime 及 rime-ice 等方案）已由 AUR 的 wetypex 取代
