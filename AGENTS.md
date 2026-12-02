@@ -81,7 +81,7 @@ chezmoi update                     # git pull 后 apply
 
 两侧的划分不要求对称：同一个软件在两个平台可以属于不同档位。
 
-非核心仓库的 cask 必须同时写 `tap` 行并把 cask 改成全限定名（`cask "oomol-lab/tap/lockime"`）。裸名只在已 tap 的仓库和核心仓库里查找，核心仓库里同名 cask 可能已被 disable（如 `orca`），失败原因会误导成"名字写错"。`Brewfile` 里 `trusted: true` 写在 tap 行上。
+非核心仓库的 cask 必须同时写 `tap` 行并把 cask 改成全限定名（`cask "oomol-lab/tap/lockime"`）。裸名只在已 tap 的仓库和核心仓库里查找；核心仓库里存在同名但已被 disable 的 cask（实测：`orca` 的 `disabled: true`，是 Plotly 的图表工具而非这里要的 stablyai/orca），报错信息只说找不到，容易被误判成名字写错。`Brewfile` 里 `trusted: true` 写在 tap 行上。
 
 `packages/` 整目录被 ignore，只作为数据源。
 

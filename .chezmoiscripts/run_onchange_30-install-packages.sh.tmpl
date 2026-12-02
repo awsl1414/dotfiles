@@ -97,7 +97,7 @@ install_pacman() {
         # -n：凭据已在 ensure_sudo 验证过，这里不再请求密码，避免触发 faillock
         run_child sudo -n pacman -S --needed --noconfirm "$pkg"; rc=$?
         (( rc == 0 )) && continue
-        # 130 = 被信号打断（通常 trap 已经接管），其余非零才算单个包失败
+        # 130 = 被信号打断（SIGINT），trap 已接管退出；其余非零才是单个包失败
         (( rc == 130 )) && exit 130
         if sudo -n true 2>/dev/null; then
             echo "跳过（安装失败）：$pkg" >&2
