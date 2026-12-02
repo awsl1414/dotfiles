@@ -61,6 +61,13 @@ chezmoi update                     # git pull 后 apply
 
 `run_onchange_30` 正文顶部写入了六个清单文件的 sha256，改清单会让脚本内容变化并触发重跑。脚本正文也随 `profile` 变化，切到 full 后 apply 会补装 full 包。脚本通过 `{{ .chezmoi.sourceDir }}` 找到 `packages/`。ARM 上另有过滤：`.chezmoidata.yaml` 的 `arch_tweaks.arm64.pacman_skip` 列出该架构官方仓库没有的包，安装时跳过。
 
+改这个脚本时注意两件事：
+
+- **sudo 一次认证、循环内用 `-n`**：逐包调用 `sudo pacman` 时，密码输不上会连续失败，累计 3 次触发 `pam_faillock` 锁账号（`faillock.conf` 默认 3 次 / 600 秒）。所以认证放在 `ensure_sudo` 里做一次，循环里只用 `sudo -n`。
+- **sudo/paru/brew 必须在后台跑再 `wait`**：sudo 等密码时会自己捕获 SIGINT，bash 等前台命令时又会把 trap 压后到命令结束，两者叠加会让 Ctrl+C 完全失效。后台 + `wait` 时 `wait` 可被信号打断，trap 才能立即执行并终止子进程。
+
+脚本显式检查返回值而不用 `set -e` 配合 `|| echo`：退出码 130 表示被信号打断，要中止整个脚本；其他非零才是单个包安装失败，继续下一个。
+
 `run_once` 只执行一次，`run_onchange` 在脚本内容变化时重跑。执行发生在 apply 阶段，`diff` 和 `status` 只显示不执行。
 
 ## 包清单
