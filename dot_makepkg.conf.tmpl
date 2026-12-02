@@ -1,0 +1,106 @@
+#!/hint/bash
+# makepkg 用户级覆盖配置，由 chezmoi 从 dot_makepkg.conf.tmpl 渲染。
+# 只覆盖 /etc/makepkg.conf 中需要调整的项目，未列出的项沿用系统默认值。
+# 未设置的压缩格式由 makepkg 内置默认值兜底，不在此重复声明。
+
+#########################################################################
+# SOURCE ACQUISITION
+# file:// 交给 curl：aria2c 不支持 file 协议，其余协议用 aria2c 多线程
+#########################################################################
+
+DLAGENTS=('file::/usr/bin/curl -qgC - -o %o %u'
+          'ftp::/usr/bin/aria2c -c -x 4 -s 4 -o %o %u'
+          'http::/usr/bin/aria2c -c -x 4 -s 4 -o %o %u'
+          'https::/usr/bin/aria2c -c -x 4 -s 4 -o %o %u'
+          'rsync::/usr/bin/rsync --no-motd -z %u %o'
+          'scp::/usr/bin/scp -C %u %o')
+VCSCLIENTS=('bzr::breezy'
+            'fossil::fossil'
+            'git::git'
+            'hg::mercurial'
+            'svn::subversion')
+
+#########################################################################
+# ARCHITECTURE & FLAGS
+# CARCH / CHOST 按架构跟随系统值。用 --config 指定本文件时 makepkg
+# 不会先读 /etc/makepkg.conf，所以这里要显式给出
+#########################################################################
+{{- if eq .chezmoi.arch "arm64" }}
+
+CARCH="aarch64"
+CHOST="aarch64-unknown-linux-gnu"
+
+# aarch64 用 -mcpu=native（-march 只决定指令集，不决定调度与特性）。
+# -mbranch-protection=standard 启用 BTI + PAC，取代已弃用的 -msign-return-address
+CFLAGS="-mcpu=native -O3 -pipe -fno-plt -fexceptions \
+        -D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security \
+        -fstack-clash-protection -fstack-protector-strong \
+        -mbranch-protection=standard \
+        -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer"
+
+LDFLAGS="-Wl,-O2 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now \
+         -Wl,-z,pack-relative-relocs"
+
+# ARM 没有 32 位 multilib 目录
+LIB_DIRS=('lib:usr/lib')
+{{- else }}
+
+CARCH="x86_64"
+CHOST="x86_64-pc-linux-gnu"
+
+# -fcf-protection 是 x86 专有（CET/endbr64），ARM 上会直接报错
+CFLAGS="-march=native -O3 -pipe -fno-plt -fexceptions \
+        -D_FORTIFY_SOURCE=3 -Wformat -Werror=format-security \
+        -fstack-clash-protection -fstack-protector-strong \
+        -fcf-protection \
+        -fno-omit-frame-pointer -mno-omit-leaf-frame-pointer"
+
+LDFLAGS="-Wl,-O2 -Wl,--sort-common -Wl,--as-needed -Wl,-z,relro -Wl,-z,now \
+         -Wl,-z,pack-relative-relocs"
+
+LIB_DIRS=('lib:usr/lib' 'lib32:usr/lib32')
+{{- end }}
+
+CXXFLAGS="$CFLAGS -D_GLIBCXX_ASSERTIONS"
+
+# 未设置时 makepkg 回退为 -flto；个别 PKGBUILD 可用 options 里的 !lto 关闭
+LTOFLAGS="-flto=auto"
+
+# make 与 makepkg 内置的并行清理/压缩任务共用 CPU 核心数
+MAKEFLAGS="-j$(nproc)"
+NPROC="$(nproc)"
+
+# 打包者信息，同时消除 lint_config 的 PACKAGER 格式警告
+PACKAGER="{{ .user.name }} <{{ .user.email }}>"
+
+DEBUG_CFLAGS="-g"
+DEBUG_CXXFLAGS="$DEBUG_CFLAGS"
+
+#########################################################################
+# BUILD ENVIRONMENT & PACKAGE OPTIONS
+#########################################################################
+
+BUILDENV=(!distcc color ccache check !sign)
+OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug lto)
+
+INTEGRITY_CHECK=(sha256)
+
+STRIP_BINARIES="--strip-all"
+STRIP_SHARED="--strip-unneeded"
+STRIP_STATIC="--strip-debug"
+
+MAN_DIRS=({usr{,/local}{,/share},opt/*}/{man,info})
+DOC_DIRS=(usr/{,local/}{,share/}{doc,gtk-doc} opt/*/{doc,gtk-doc})
+PURGE_TARGETS=(usr/{,share}/info/dir .packlist *.pod)
+DBGSRCDIR="/usr/src/debug"
+
+#########################################################################
+# COMPRESSION（多线程；其余格式使用 makepkg 内置默认命令）
+#########################################################################
+
+COMPRESSGZ=(gzip -c -f -n)
+COMPRESSXZ=(xz -c -z -T0 -)
+COMPRESSZST=(zstd -c -T0 -)
+
+PKGEXT='.pkg.tar.zst'
+SRCEXT='.src.tar.gz'
