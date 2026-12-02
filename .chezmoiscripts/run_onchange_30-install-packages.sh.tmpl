@@ -17,22 +17,26 @@
 {{ $hashes -}}
 set -uo pipefail
 
-# 中断处理。注意：sudo 在等密码时会自己捕获 SIGINT（Ctrl+C 只让它重新提示），
-# bash 在等前台命令时也会把 trap 压后到命令结束——两者叠加会让 Ctrl+C 完全无效。
-# 所以真正要跑的 sudo/paru 一律放后台再 wait：wait 可被信号打断，trap 立即执行，
-# 这里再对后台进程发 SIGTERM 并稍等它退出（防止残留进程继续读终端）。
+# 中断处理。两个坑叠加会让 Ctrl+C 失效：
+#   1. sudo 等密码时会自己捕获 SIGINT，Ctrl+C 只让它重新提示一次；
+#   2. bash 等前台命令时会把 trap 压后，而 trap 里 exit 又要先等 wait 返回。
+# 所以 sudo/paru/brew 一律后台启动再 wait（wait 可被信号打断），并且 trap 第一
+# 件事是解除自身，防止 exit 等待期间再次收到信号导致 trap 重入、提示打印两遍。
 child_pid=""
 on_signal() {
+    trap - INT TERM HUP
     echo "已中断，停止后续安装。" >&2
+    # jobs -p 列出当前所有后台作业，既能拿到 child_pid，也能拿到它派生的进程
+    pids="$(jobs -p)"
+    [[ -n $pids ]] && kill -TERM $pids 2>/dev/null
     if [[ -n $child_pid ]]; then
-        kill -TERM "$child_pid" 2>/dev/null || true
-        # 最多等 2 秒让它自己退出，避免残留进程继续读终端或继续装包
         for _ in {1..20}; do
             kill -0 "$child_pid" 2>/dev/null || break
             sleep 0.1
         done
-        kill -KILL "$child_pid" 2>/dev/null || true
     fi
+    pids="$(jobs -p)"
+    [[ -n $pids ]] && kill -KILL $pids 2>/dev/null
     exit 130
 }
 trap on_signal INT TERM HUP
