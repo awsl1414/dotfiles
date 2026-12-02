@@ -97,7 +97,8 @@ awk -v allowfile="$T/allow" '
     }
 ' "$T/orphans" >"$T/candidates"
 
-# 先删深路径：父目录 rmdir 要等子项都清掉才可能成功。
+# 先删深路径：rmdir 只能删空目录，父目录必须等子项全清掉才删得掉
+# （实测非空时 rmdir 报「目录非空」并以 1 退出）。
 # 按 / 的层数排序而不是路径字符长度，同层长短无关。
 awk '{ n = split($0, a, "/"); printf "%d\t%s\n", n, $0 }' "$T/candidates" \
     | sort -t "$(printf '\t')" -k1,1nr | cut -f2- >"$T/ordered"
@@ -167,7 +168,7 @@ while IFS= read -r p; do
             continue
         fi
         if ! actual=$(sha256sum -- "$p" 2>/dev/null); then
-            warn "${p}（读取失败，可能是权限问题）"
+            warn "${p}（读取失败，保留）"
             continue
         fi
         actual=${actual%% *}

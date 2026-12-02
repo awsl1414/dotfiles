@@ -19,7 +19,8 @@ px() {
             fi
             printf '  HTTP(S) %s\n' "$http_proxy"
             printf '  SOCKS   %s\n' "${all_proxy:-未设置}"
-            # 只测 HTTP 代理，SOCKS 变量可能指向不同入口
+            # 只用 HTTP 变量探测连通性：all_proxy 可能指向与 http_proxy 不同的入口，
+            # 用它测试无法反映 http_proxy 是否可用
             curl -Is --connect-timeout 2 --proxy "$http_proxy" "$probe_url" >/dev/null 2>&1 \
                 && echo "connect ok" || echo "connect fail"
             return 0

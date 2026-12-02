@@ -87,8 +87,8 @@ BUILDENV=(!distcc color !ccache check !sign)
 OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug lto)
 
 # 让 makepkg 构建走 kache。kache 要求 shim 目录排在真编译器之前，且真编译器
-# 仍留在 PATH 其后（kache 自身要用）。写在这里而不是依赖 shell 的 PATH，
-# 是因为 chezmoi 的脚本与 paru 不一定继承交互 shell 的环境。
+# 仍留在 PATH 其后（kache 自身要用）。交互 shell 里 ~/.zshrc 已前置该目录，
+# 但从非登录环境启动时（如 systemd 服务、部分 CI）PATH 不含它，因此在此显式设置。
 PATH="{{ .chezmoi.homeDir }}/.local/lib/kache/shims:$PATH"
 export PATH
 
