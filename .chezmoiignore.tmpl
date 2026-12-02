@@ -38,3 +38,5 @@ AGENTS.md
 scripts/
 {{- /* 本地临时目录，只在仓库里存放草稿，不部署到 home */}}
 tmp/
+{{- /* 本地 MCP 配置，含凭据，已被 .gitignore 排除；显式 ignore 以免将来被误纳入部署 */}}
+.mcp.json
