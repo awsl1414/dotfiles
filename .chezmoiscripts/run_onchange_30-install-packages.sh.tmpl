@@ -87,7 +87,8 @@ run_child() {
     return $rc
 }
 
-# 不用 xargs 批处理：清单只有注释时（packages/base/aur.txt）会以空参数调用 pacman
+# 不用 xargs 批处理：清单只有注释或为空时（如 full/aur.txt 在某些配置下）
+# 会以空参数调用 pacman，后者报 no targets 而非零退出
 # 不用 mapfile：macOS 自带 bash 3.2 没有这个内建
 install_pacman() {
     local file=$1 pkg rc

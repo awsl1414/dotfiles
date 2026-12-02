@@ -80,8 +80,17 @@ DEBUG_CXXFLAGS="$DEBUG_CFLAGS"
 # BUILD ENVIRONMENT & PACKAGE OPTIONS
 #########################################################################
 
-BUILDENV=(!distcc color ccache check !sign)
+# !ccache：本机用 kache 作编译器缓存。ccache 与 kache 同类且机制相同（都挡在 cc
+# 前面、再沿 PATH 找回"真"编译器），同时启用会互相调用成环，报
+# "kache is running inside 8 other kache wrappers"。二者只能留一个。
+BUILDENV=(!distcc color !ccache check !sign)
 OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug lto)
+
+# 让 makepkg 构建走 kache。kache 要求 shim 目录排在真编译器之前，且真编译器
+# 仍留在 PATH 其后（kache 自身要用）。写在这里而不是依赖 shell 的 PATH，
+# 是因为 chezmoi 的脚本与 paru 不一定继承交互 shell 的环境。
+PATH="{{ .chezmoi.homeDir }}/.local/lib/kache/shims:$PATH"
+export PATH
 
 INTEGRITY_CHECK=(sha256)
 

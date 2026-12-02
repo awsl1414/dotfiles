@@ -9,7 +9,6 @@ btop
 jq
 aria2
 axel
-ccache
 
 # 终端/shell
 zoxide

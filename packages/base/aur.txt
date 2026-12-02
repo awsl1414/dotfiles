@@ -1,1 +1,4 @@
-# base 档没有 AUR 包
+# base 档的 AUR 包
+# 编译器缓存：kache 覆盖 Rust 与 C/C++，替代 ccache。
+# AUR 的 kache-bin 同时提供 x86_64 与 aarch64，两个 Arch 平台通用。
+kache-bin
