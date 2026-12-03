@@ -6,10 +6,12 @@
 [safe]
 	directory = *
 {{- if eq .chezmoi.os "linux" }}
+# 用裸名而非 /usr/bin/gh：helper 里的命令靠 PATH 解析，绑定绝对路径会在
+# 装在别处的机器上静默失效（git 只把失败当"没有凭据"，转而提示输入）。
 [credential "https://github.com"]
 	helper ={{ " " }}
-	helper = !/usr/bin/gh auth git-credential
+	helper = !gh auth git-credential
 [credential "https://gist.github.com"]
 	helper ={{ " " }}
-	helper = !/usr/bin/gh auth git-credential
+	helper = !gh auth git-credential
 {{- end }}

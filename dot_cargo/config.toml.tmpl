@@ -1,18 +1,20 @@
 [source.crates-io]
 replace-with = 'rsproxy-sparse'
 [source.rsproxy]
-registry = "https://rsproxy.cn/crates.io-index"
+registry = "{{ .mirrors.rust }}/crates.io-index"
 [source.rsproxy-sparse]
-registry = "sparse+https://rsproxy.cn/index/"
+registry = "sparse+{{ .mirrors.rust }}/index/"
 [registries.rsproxy]
-index = "https://rsproxy.cn/crates.io-index"
+index = "{{ .mirrors.rust }}/crates.io-index"
 [net]
 git-fetch-with-cli = true
 
 # kache：rustc-wrapper 拦截 rustc，rustdoc 走 shim，HOST_CC/HOST_CXX
 # 让 build script 的 C/C++ 编译也进缓存
 [build]
-rustdoc = "{{ .chezmoi.homeDir }}/.local/lib/kache/shims/rustdoc"
+# cargo 不展开 $HOME / ~（实测会被拼成相对路径），只能写绝对路径。
+# 不写这行时 cargo doc 依赖 PATH 里有 shim，CI、systemd 等无 zshrc 的环境会绕过缓存。
+rustdoc = "{{ .chezmoi.homeDir }}/{{ .paths.kache_shims }}/rustdoc"
 rustc-wrapper = "kache"
 
 [env]

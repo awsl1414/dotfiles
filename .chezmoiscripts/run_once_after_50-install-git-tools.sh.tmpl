@@ -1,18 +1,31 @@
 #!/bin/bash
 set -e
 {{- if eq .chezmoi.os "darwin" }}
-ARCH=$(uname -m)
-if [[ "$ARCH" == "arm64" ]]; then
-    export HOMEBREW_PREFIX="/opt/homebrew"
-elif [[ "$ARCH" == "x86_64" ]]; then
-    export HOMEBREW_PREFIX="/usr/local"
+# brew 已在 PATH 时直接用；不在时先找安装商写进 shellenv 的候选前缀，
+# 都没有才安装。前缀不写死，装在默认位置之外的机器也能工作。
+if command -v brew &> /dev/null; then
+    BREW_BIN="$(command -v brew)"
+else
+    for candidate in /opt/homebrew /usr/local; do
+        if [[ -x "$candidate/bin/brew" ]]; then
+            BREW_BIN="$candidate/bin/brew"
+            break
+        fi
+    done
 fi
 
-if ! command -v brew &> /dev/null; then
+if [[ -z "${BREW_BIN:-}" ]]; then
     echo "Homebrew 未安装，正在安装..."
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    for candidate in /opt/homebrew /usr/local; do
+        if [[ -x "$candidate/bin/brew" ]]; then
+            BREW_BIN="$candidate/bin/brew"
+            break
+        fi
+    done
 fi
-eval "$("${HOMEBREW_PREFIX}/bin/brew" shellenv)"
+
+eval "$("${BREW_BIN}" shellenv)"
 
 if ! command -v bun &> /dev/null; then
     echo "bun 未安装，正在使用 Homebrew 安装..."

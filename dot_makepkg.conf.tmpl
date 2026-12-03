@@ -86,7 +86,17 @@ BUILDENV=(!distcc color !ccache check !sign)
 OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug lto)
 
 # kache 要求 shim 目录排在真编译器之前。非登录环境不加载 ~/.zshrc，故在此设置。
-PATH="{{ .chezmoi.homeDir }}/.local/lib/kache/shims:$PATH"
+# makepkg 在 fakeroot 里会重新执行并再次 source 本文件，所以先摘掉已有条目
+# 再前置，避免同目录叠成多份；PATH 为空时也不留下结尾冒号（那等于把当前目录加进 PATH）。
+kache_shims="{{ .chezmoi.homeDir }}/{{ .paths.kache_shims }}"
+_kache_rest=""
+IFS=: read -ra _kache_parts <<< "$PATH"
+for _kache_dir in "${_kache_parts[@]}"; do
+    [[ -n $_kache_dir && $_kache_dir != "$kache_shims" ]] || continue
+    _kache_rest="${_kache_rest:+$_kache_rest:}$_kache_dir"
+done
+PATH="$kache_shims${_kache_rest:+:$_kache_rest}"
+unset _kache_rest _kache_parts _kache_dir kache_shims
 export PATH
 
 INTEGRITY_CHECK=(sha256)

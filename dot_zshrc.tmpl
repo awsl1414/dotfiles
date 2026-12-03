@@ -47,7 +47,16 @@ compinit
 {{- end }}
 
 # >>> kache test runner >>>
-[ -n "${CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER-}" ] || CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER='kache test-runner'; export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER
+# CARGO_TARGET_<TRIPLE>_RUNNER 按目标三元组而非本机命名，三元组取自 rustc。
+# kache 靠它让 cargo test / cargo run 走自身的调度器；设成 cfg(all()) 的
+# .cargo/config.toml 版本会同时接管 cargo run，这里只覆盖 test。
+if command -v rustc >/dev/null 2>&1; then
+    _kache_triple=$(rustc -vV 2>/dev/null | sed -n 's/^host: //p' | tr '[:lower:]-' '[:upper:]_')
+fi
+if [[ -n "${_kache_triple:-}" && -z "${(P)${:-CARGO_TARGET_${_kache_triple}_RUNNER}-}" ]]; then
+    export "CARGO_TARGET_${_kache_triple}_RUNNER=kache test-runner"
+fi
+unset _kache_triple
 # <<< kache test runner <<<
 # >>> kache shell completions >>>
 if [[ -o interactive && -r "$HOME/.local/share/kache/completions/kache.zsh" ]]; then
@@ -59,9 +68,12 @@ if [[ -o interactive && -r "$HOME/.local/share/kache/completions/kache.zsh" ]]; 
 fi
 # <<< kache shell completions <<<
 # >>> kache compiler cache >>>
+# shim 目录只前置一次：fakeroot 等场景会重复 source，无条件前置会叠出多份
+_kache_shims="{{ .chezmoi.homeDir }}/{{ .paths.kache_shims }}"
 case ":$PATH:" in
-    *":$HOME/.local/lib/kache/shims:"*) ;;
-    *) export PATH="$HOME/.local/lib/kache/shims${PATH:+:$PATH}" ;;
+    *":$_kache_shims:"*) ;;
+    *) export PATH="$_kache_shims${PATH:+:$PATH}" ;;
 esac
+unset _kache_shims
 # <<< kache compiler cache <<<
 

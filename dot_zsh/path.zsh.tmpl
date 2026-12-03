@@ -7,14 +7,19 @@ path_add "$HOME/.cargo/bin"       # Rust
 
 {{- if eq .chezmoi.os "darwin" }}
 
-# Homebrew
-ARCH=$(uname -m)
-if [[ "$ARCH" == "arm64" ]]; then
-    export HOMEBREW_PREFIX="/opt/homebrew"
-elif [[ "$ARCH" == "x86_64" ]]; then
-    export HOMEBREW_PREFIX="/usr/local"
+# Homebrew：优先用 brew 自报的前缀，装到自定义路径时仍能工作；brew 还不可用时
+# 才按 Apple Silicon / Intel 的默认位置回退
+if command -v brew >/dev/null 2>&1; then
+    HOMEBREW_PREFIX="$(brew --prefix)"
+else
+    ARCH=$(uname -m)
+    if [[ "$ARCH" == "arm64" ]]; then
+        HOMEBREW_PREFIX="/opt/homebrew"
+    elif [[ "$ARCH" == "x86_64" ]]; then
+        HOMEBREW_PREFIX="/usr/local"
+    fi
 fi
-eval "$(${HOMEBREW_PREFIX}/bin/brew shellenv)"
+eval "$("${HOMEBREW_PREFIX}/bin/brew" shellenv)"
 
 # Homebrew 可选工具
 if command -v brew >/dev/null 2>&1; then

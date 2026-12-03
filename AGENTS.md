@@ -33,17 +33,35 @@ chezmoi update                     # git pull 后 apply
 
 ## 数据流
 
-`.chezmoidata.yaml` 是默认值的唯一来源：`user`、`mirrors`、`profile`、`kde`、`tiers`、`arch_tweaks`。模板用 `{{ .user.email }}`、`{{ .mirrors.go }}` 取用。`~/.config/chezmoi/chezmoi.toml` 的 `[data]` 覆盖同名默认值，所以机器本地选择不影响仓库里的默认。
+`.chezmoidata.yaml` 是默认值的唯一来源：`user`、`mirrors`、`profile`、`kde`、`tiers`、`arch_tweaks`、`paths`。模板用 `{{ .user.email }}`、`{{ .mirrors.go }}` 取用。`~/.config/chezmoi/chezmoi.toml` 的 `[data]` 覆盖同名默认值，所以机器本地选择不影响仓库里的默认。
 
 `tiers.full.dirs` 与 `tiers.full.files` 是 full 档的路径清单：`.chezmoiignore.tmpl` 据此排除，`scripts/cleanup-orphans.sh` 也读同一份清单。新增 full 专属路径只改这里，不要在两处各写一份。
 
 `arch_tweaks.arm64.pacman_skip` 列出 ARM 上 Arch 官方仓库没有的包，安装脚本据此跳过。它只作用于 base 清单，因为 ARM 上 full 档不安装。
 
+`paths.kache_shims` 是 kache 编译器 shim 目录（相对家目录）。`dot_zshrc.tmpl`、`dot_cargo/config.toml.tmpl`、`dot_makepkg.conf.tmpl` 三处都从这里取值，改安装位置只改这一处。
+
+## 禁止硬编码
+
+仓库里的配置要能落到任何一台同类机器上，凡是随机器变化的值都不能写死。判据是**这个值在另一台机器上是否仍然成立**：
+
+- **本仓库的选择**（用户、家目录、镜像、kache shim 位置、包清单、档位）→ 写进 `.chezmoidata.yaml`，模板引用；同一值出现两处就是缺陷
+- **上游约定**（`/usr/bin/curl` 是 makepkg 的 `DLAGENTS` 默认值、`/etc/profile.d`、`/usr/share`、`/Applications/*.app`）→ 可以写，改上游会一起变
+- **可被工具解析的名字**（`gh`、`kache`、`brew`）→ 写裸名交给 PATH，不要绑定绝对路径
+
+`.chezmoi.homeDir` 这类模板变量不是硬编码：模板在每台机器上重新渲染。**已部署文件里出现 `/home/<用户>` 是正常的**，那只是渲染结果。
+
+判断家目录以外的东西时，优先在运行时求值，而不是默认位置写死：
+
+- 工具能自报就自报（`brew --prefix`、`rustc -vV` 取目标三元组）——见 `dot_zsh/path.zsh.tmpl` 与 `dot_zshrc.tmpl` 的 kache test runner
+- cargo 的 `rustdoc` 不展开 `$HOME` / `~`（实测被拼成相对路径），这种地方只能写绝对路径，但值仍由模板从数据键渲染
+- 只有确实没有查询手段时才回退到按平台的默认位置，并写明这是回退
+
 ## 跨平台
 
 1. **`.chezmoiignore.tmpl`**：非 Linux 排除 makepkg、mirrors.zsh、`.config/go/`、fcitx5、pipewire、environment.d、`.local/`；full 档目录按 profile 与 ARM 规则排除；KDE 文件按 `kde` 参数排除
 2. **模板条件**：`{{ if eq .chezmoi.os "linux" }}` / `"darwin"` 分支，用在 zshrc、aliases、path 与两个安装脚本
-3. **平台专属文件**：kitty 的 `keybindings/linux.conf` 与 `keybindings/macos.conf` 分开维护，但 `kitty.conf` 里的 `include` 当前是注释状态，改动后要在目标机上手动放开才生效
+3. **平台专属文件**：kitty 的 `keybindings/linux.conf` 与 `keybindings/macos.conf` 分开维护，`kitty.conf.tmpl` 按 os 分支 include 对应文件
 
 写 ignore 时，`{{ . }}` 必须单独成行。写成 `{{- range }}{{ . }}` 会把多轮输出粘成一个不存在的路径，ignore 静默失效。判断 KDE 会话用 `env "KDE_SESSION_VERSION"` 模板函数；模板数据里没有 `.Env`，用它取环境变量会直接报错。
 
@@ -103,18 +121,18 @@ kitty 把 `TERM` 设为 `xterm-kitty`。远端缺这个 terminfo 时，`clear`�
 
 相关配置分三处，缺一不可：
 
-- `dot_zshrc.tmpl`：把 `~/.local/lib/kache/shims` 前置到 PATH，并设置 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER`
-- `dot_cargo/config.toml.tmpl`：`rustc-wrapper = "kache"`，`rustdoc` 指向 shim（路径用 `.chezmoi.homeDir`，两平台的家目录不同）
-- `dot_makepkg.conf.tmpl`：`BUILDENV` 必须写 `!ccache`，并前置 shim 目录到 PATH
+- `dot_zshrc.tmpl`：把 shim 目录前置到 PATH（幂等，重复 source 不会叠加），并按 `rustc -vV` 报出的目标三元组设置 `CARGO_TARGET_<TRIPLE>_RUNNER=kache test-runner`。不用 `X86_64_UNKNOWN_LINUX_GNU` 写死，也不用 `[target.'cfg(all())']`：后者会同时接管 `cargo run`
+- `dot_cargo/config.toml.tmpl`：`rustc-wrapper = "kache"`，`rustdoc` 指向 shim 的绝对路径。cargo 不展开 `$HOME` / `~`（实测会拼成相对路径），所以只能用绝对路径；不能省，否则无 zshrc 的环境里 `cargo doc` 不经过缓存
+- `dot_makepkg.conf.tmpl`：`BUILDENV` 必须写 `!ccache`，并把 shim 目录前置到 PATH。makepkg 进 fakeroot 后会再次 source 本文件，所以那段先摘掉已有条目再前置，避免重复
 
-shim 目录在两个平台都是 `~/.local/lib/kache/shims`，各自指向本平台的 kache 二进制。
+shim 目录由 `.chezmoidata.yaml` 的 `paths.kache_shims` 提供，默认 `~/.local/lib/kache/shims`，三处共用这一个值。
 
 四个坑：
 
 1. **不能同时启用 ccache**。两者都是 `cc` 的 shim，且各自沿 PATH 反查真编译器，同时存在会让它们互相调用成环，报 `kache is running inside N other kache wrappers`，编译直接失败。所以 `BUILDENV` 里是 `!ccache` 而不是 `ccache`。
 2. **`makepkg.conf` 里的 PATH 不能省**。`~/.zshrc` 的 PATH 前置只对交互 shell 生效；systemd 服务、非登录 shell、部分 CI 不加载 zshrc，此时 makepkg 的 `cc` 会绕过 kache 落到 `/usr/bin/cc`。在配置里显式前置可覆盖这些场景。
 3. **`rustc-wrapper = "kache"` 要求 `kache` 在 PATH 中**。只写配置不配 PATH 时，cargo 直接报 `No such file or directory (os error 2)`，不是静默降级。zshrc 那段 PATH 前置正是保证这一点。
-4. **升级或更换安装方式后要重建 shim**。AUR 装到 `/usr/bin/kache`、brew 装到 `/opt/homebrew/bin/kache`，旧 shim 可能仍指向已删除的 `~/.cargo/bin/kache`，表现为 `cc` 静默绕过 kache（编译照常成功但没有缓存）。执行 `kache init --shims --force` 重建；`kache doctor` 里 `Binary` 与 `C/C++ shims` 都应为 ✓。
+4. **升级或更换安装方式后要重建 shim**。AUR 装到 `/usr/bin/kache`、brew 装到 `/opt/homebrew/bin/kache`，旧 shim 可能仍指向已删除的 `~/.cargo/bin/kache`，表现为 `cc` 静默绕过 kache（编译照常成功但没有缓存）。执行 `kache init --shims --force` 重建；`kache doctor` 里 `Binary` 与 `C/C++ shims` 都应为 ✓。`--shims <DIR>` 可以在别处建一份，不要因此改 `paths.kache_shims` 之外的地方
 
 `kache daemon install` 会重写 `~/.config/systemd/user/kache.service`，同样用于修正升级后指向旧路径的服务文件。
 

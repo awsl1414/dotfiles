@@ -119,7 +119,6 @@ chezmoi apply
 ├── dot_zsh/                   # ~/.zsh/ (aliases, functions, path, mirrors)
 ├── dot_cargo/                 # ~/.cargo/
 ├── private_dot_config/        # ~/.config/ (ghostty, zed, kitty, ...)
-├── private_dot_local/         # ~/.local/ (fcitx5 rime)
 ├── packages/                  # 包清单 (base/full × pacman/aur/Brewfile)
 ├── scripts/                   # cleanup-orphans.sh
 └── .chezmoiscripts/           # 安装脚本 (插件、包、工具)

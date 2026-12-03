@@ -12,6 +12,11 @@ mirrors:
 profile: base
 kde: auto
 
+# kache 的编译器 shim 目录。kache init 默认装到这里，三个使用方
+# （zshrc、cargo、makepkg）都从这里取值，改安装位置只改这一处。
+paths:
+  kache_shims: ".local/lib/kache/shims"
+
 tiers:
   full:
     dirs:
