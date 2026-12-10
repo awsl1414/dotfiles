@@ -1,0 +1,85 @@
+{{- /* macOS 装包。三点与 Linux 分支（30-install-packages.sh）不同：
+       1. brew bundle 失败必须让 apply 非零退出（旧脚本降级成警告，缺包被淹没）；
+       2. run_after 保证 dotfiles 先落地，npm/go 才能读到 .npmrc / GOPROXY；
+       3. 单次 apply 内对每条清单重试一次，用来吸收代理瞬时抖动。
+       脚本不参与 .chezmoiignore，所以非 darwin 渲染为空，chezmoi 不会执行空脚本。 */ -}}
+{{- if eq .chezmoi.os "darwin" -}}
+{{- $hashes := "" }}
+{{- range list "base/Brewfile" "full/Brewfile" }}
+{{- $hashes = printf "%s# manifest %s %s\n" $hashes . (include (joinPath "packages" .) | sha256sum) }}
+{{- end }}
+{{- $isArm := and (eq .chezmoi.os "linux") (eq .chezmoi.arch "arm64") }}
+{{- $full := and (eq .profile "full") (not $isArm) -}}
+#!/bin/bash
+{{ $hashes }}
+# 正文含清单哈希：清单一变，脚本内容变，run_onchange 自动补装失败/缺失项。
+# 单次 apply 内的重试在下面；跨 apply 的重跑靠这个哈希。
+set -uo pipefail
+
+# 网络旋钮集中在这里。代理由用户用环境变量提供（https_proxy 等），
+# 脚本不探测、不写死——代理地址每台机器不同，不该进仓库。
+# no_proxy 只列国内镜像：它们直连。其余域名（GitHub、proxy.golang.org、
+# registry.npmjs.org）仍走代理——Mac 直连这些常被 IPv6 阻断，绕代理反而稳。
+export HOMEBREW_CURL_RETRIES="${HOMEBREW_CURL_RETRIES:-5}"
+export HOMEBREW_NO_AUTO_UPDATE=1
+export HOMEBREW_NO_ENV_HINTS=1
+export no_proxy="registry.npmmirror.com,cdn.npmmirror.com,goproxy.cn,rsproxy.cn,mirrors.huaweicloud.com,mirrors.cloud.tencent.com,localhost,127.0.0.1${no_proxy:+,$no_proxy}"
+export NO_PROXY="$no_proxy"
+
+manifest_dir="{{ .chezmoi.sourceDir }}/packages"
+
+# 中断处理：brew 放后台再 wait，Ctrl+C 才能真正中止（前台命令会压后 trap）。
+child_pid=""
+on_signal() {
+    trap - INT TERM HUP
+    echo "已中断，停止后续安装。" >&2
+    [[ -n $child_pid ]] && kill -TERM "$child_pid" 2>/dev/null
+    exit 130
+}
+trap on_signal INT TERM HUP
+
+# 单条 brew bundle：
+#  - 失败重试一次，吸收代理瞬时抖动；
+#  - 退出码取 brew 自身，而不是 wait（wait 前执行过别的命令会覆盖 PIPESTATUS）。
+# 不往子进程再加一层 tee：输出直接进 apply 的 stdout，外层 tee 已经落盘。
+run_bundle() {
+    local file=$1 attempt rc
+    for attempt in 1 2; do
+        echo "[$(date '+%T')] brew bundle ($file)，第 ${attempt} 次"
+        brew bundle --file="$file" --no-upgrade & child_pid=$!
+        wait "$child_pid"; rc=$?
+        child_pid=""
+        (( rc == 0 )) && return 0
+        (( rc == 130 )) && exit 130
+        (( attempt == 1 )) && { echo "[$(date '+%T')] 失败（rc=$rc），3 秒后重试一次" >&2; sleep 3; }
+    done
+    return "$rc"
+}
+
+failed=()
+{{- if $full }}
+for tier in base full; do
+{{- else }}
+for tier in base; do
+{{- end }}
+    file="$manifest_dir/$tier/Brewfile"
+    if [[ ! -f "$file" ]]; then
+        echo "警告: $file 不存在，跳过" >&2
+        continue
+    fi
+    run_bundle "$file" || failed+=("$tier/Brewfile")
+done
+
+if (( ${#failed[@]} )); then
+    {
+        echo "包安装有失败项："
+        printf '  - %s\n' "${failed[@]}"
+        echo
+        # run_onchange 只在成功后记下这版内容；失败时内容哈希不入状态，
+        # 所以下次 apply 会自动重跑，无需改清单或清状态（实测 v2.74/v2.75）。
+        echo "网络恢复后直接重跑：chezmoi apply。"
+    } >&2
+    exit 1
+fi
+echo "[$(date '+%T')] 包安装完成。"
+{{- end -}}

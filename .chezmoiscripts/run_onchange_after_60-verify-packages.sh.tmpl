@@ -1,0 +1,46 @@
+{{- /* 装包后的独立校验。30 脚本只看 brew bundle 的退出码，但 brew bundle 会把
+       "cask 被 disable" 之类的问题记在输出里、仍可能以 0 退出；check 复验清单能兜住。
+       check 只读、幂等；失败时非零退出，靠 run_onchange 的失败重跑机制。
+       注意：清单里若有已知不可安装项（如被 disable 的 qq），这里会一直失败——
+       这是有意的，逼着清单保持干净，而不是让问题静默。
+       非 darwin 渲染为空，chezmoi 不执行空脚本。 */ -}}
+{{- if eq .chezmoi.os "darwin" -}}
+{{- $hashes := "" }}
+{{- range list "base/Brewfile" "full/Brewfile" }}
+{{- $hashes = printf "%s# manifest %s %s\n" $hashes . (include (joinPath "packages" .) | sha256sum) }}
+{{- end }}
+{{- $isArm := and (eq .chezmoi.os "linux") (eq .chezmoi.arch "arm64") }}
+{{- $full := and (eq .profile "full") (not $isArm) -}}
+#!/bin/bash
+{{ $hashes }}
+set -uo pipefail
+
+manifest_dir="{{ .chezmoi.sourceDir }}/packages"
+missing=()
+
+check_one() {
+    local file=$1
+    [[ -f "$file" ]] || return 0
+    # --no-upgrade：不把「已装但版本较旧」算作未满足，否则 check 会长期标红
+    brew bundle check --no-upgrade --file="$file" >/dev/null 2>&1 && return 0
+    missing+=("$file")
+    brew bundle check --no-upgrade --verbose --file="$file" 2>&1 | sed 's/^/    /'
+}
+
+{{- if $full }}
+check_one "$manifest_dir/base/Brewfile"
+check_one "$manifest_dir/full/Brewfile"
+{{- else }}
+check_one "$manifest_dir/base/Brewfile"
+{{- end }}
+
+if (( ${#missing[@]} )); then
+    {
+        echo "清单校验未通过："
+        printf '  - %s\n' "${missing[@]}"
+        echo "网络恢复后重跑 chezmoi apply 会自动重试；清单本身有不可安装项时需先修清单。"
+    } >&2
+    exit 1
+fi
+echo "包清单校验通过。"
+{{- end -}}

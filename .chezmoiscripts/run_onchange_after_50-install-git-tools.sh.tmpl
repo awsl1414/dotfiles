@@ -1,5 +1,11 @@
+{{- /* run_onchange 而非 run_once：run_once 失败后虽也会重跑（实测），但成功一次就永不再跑，
+       而这里装的是会过期的全局 CLI。带版本标记后，改标记即可触发重装。
+       commitizen/cz-git 走 bun，bun 读 ~/.npmrc；run_after 保证 ~/.npmrc 已落地。 */ -}}
+{{- /* 版本标记：改这里让脚本内容变化，run_onchange 会重跑。 */ -}}
 #!/bin/bash
-set -e
+# install-git-tools v2
+set -uo pipefail
+
 {{- if eq .chezmoi.os "darwin" }}
 # brew 已在 PATH 时直接用；不在时先找安装商写进 shellenv 的候选前缀，
 # 都没有才安装。前缀不写死，装在默认位置之外的机器也能工作。
@@ -25,19 +31,26 @@ if [[ -z "${BREW_BIN:-}" ]]; then
     done
 fi
 
-eval "$("${BREW_BIN}" shellenv)"
+[[ -n "${BREW_BIN:-}" ]] && eval "$("${BREW_BIN}" shellenv)"
 
 if ! command -v bun &> /dev/null; then
     echo "bun 未安装，正在使用 Homebrew 安装..."
-    brew install oven-sh/bun/bun
+    brew install oven-sh/bun/bun || exit 1
 fi
 {{- else if eq .chezmoi.os "linux" }}
-sudo pacman -Sy --needed --noconfirm bun
+sudo pacman -Sy --needed --noconfirm bun || exit 1
 {{- end }}
+
+# 镜像直连：bun 从 ~/.npmrc 读到 npmmirror，这几个国内域名不走代理。
+export no_proxy="registry.npmmirror.com,cdn.npmmirror.com${no_proxy:+,$no_proxy}"
+export NO_PROXY="$no_proxy"
 
 if ! command -v commitizen &> /dev/null; then
     echo "安装 commitizen 和 cz-git..."
-    bun i -g cz-git commitizen
+    bun i -g cz-git commitizen || {
+        echo "bun 全局安装失败。网络恢复后重跑 chezmoi apply 会自动重试。" >&2
+        exit 1
+    }
 else
     echo "commitizen 已安装。"
 fi

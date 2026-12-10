@@ -52,6 +52,32 @@ warning: config file template has changed, run chezmoi init to regenerate config
 
 重跑一次 `chezmoi init` 补上 `profile` 与 `kde`，之后不再出现。
 
+## 网络与代理
+
+装包脚本用国内镜像（npm / go / rust / uv，见 `.chezmoidata.yaml` 的 `mirrors`），这几个域名默认直连、不走代理。需要代理时由你在跑 `apply` 前用环境变量提供，脚本不探测也不写死：
+
+```bash
+export https_proxy=http://<proxy>:7897 http_proxy=$https_proxy all_proxy=$https_proxy
+```
+
+脚本会给 `brew` 设 `HOMEBREW_CURL_RETRIES=5`（默认只有 3），并在单次 apply 内对每条 Brewfile 重试一次，用来吸收代理的短时抖动。
+
+## apply 失败后怎么补
+
+`chezmoi apply` 只要有一个脚本非零退出就以非零结束。装包脚本在**失败后不会标记完成**，所以网络恢复后直接再跑一次即可：
+
+```bash
+chezmoi apply
+```
+
+`run_onchange` 脚本只在「上次成功且内容未变」时跳过；上次失败、或清单改过，都会重跑。不用改清单，也不用 `chezmoi state delete-bucket`。
+
+如果某个包是清单本身写错（比如上游已 disable 的 cask），重跑没用，要先修 `packages/*/Brewfile`。macOS 上 `verify-packages` 会在装包后复验清单，缺什么会直接打印出来。完整日志可加 `-v`：
+
+```bash
+chezmoi apply -v 2>&1 | tee apply.log
+```
+
 ## 日常使用
 
 ```bash

@@ -59,7 +59,7 @@ chezmoi update                     # git pull 后 apply
 
 ## 跨平台
 
-1. **`.chezmoiignore.tmpl`**：非 Linux 排除 makepkg、mirrors.zsh、`.config/go/`、fcitx5、pipewire、environment.d、`.local/`；full 档目录按 profile 与 ARM 规则排除；KDE 文件按 `kde` 参数排除
+1. **`.chezmoiignore.tmpl`**：非 Linux 排除 makepkg、mirrors.zsh、fcitx5、pipewire、environment.d、`.local/`；full 档目录按 profile 与 ARM 规则排除；KDE 文件按 `kde` 参数排除。**go 的 env 文件按 OS 二选一**：Linux 读 `~/.config/go/env`，macOS 读 `~/Library/Application Support/go/env`（`go env GOENV` 的默认值），两份源文件内容相同、只部署对应平台那份
 2. **模板条件**：`{{ if eq .chezmoi.os "linux" }}` / `"darwin"` 分支，用在 zshrc、aliases、path 与两个安装脚本
 3. **平台专属文件**：kitty 的 `keybindings/linux.conf` 与 `keybindings/macos.conf` 分开维护，`kitty.conf.tmpl` 按 os 分支 include 对应文件
 
@@ -83,19 +83,23 @@ kitty 把 `TERM` 设为 `xterm-kitty`。远端缺这个 terminfo 时，`clear`�
 | 前缀 | 脚本 | 行为 |
 |---|---|---|
 | `run_once_before_10` | `install-zsh-plugins.sh` | 克隆 Oh My Zsh、zsh-autosuggestions、zsh-syntax-highlighting、Powerlevel10k，均 `--depth 1` |
-| `run_onchange_30` | `install-packages.sh.tmpl` | Arch：按档位读清单，`pacman -S --needed` 加 `paru -S --needed`；macOS：`brew bundle`；其他 Linux 打印跳过后 `exit 0` |
-| `run_once_after_50` | `install-git-tools.sh.tmpl` | 先装 bun（macOS 走 Homebrew，Arch 走 pacman），再用 bun 装 commitizen 与 cz-git |
+| `run_onchange_30` | `install-packages.sh.tmpl` | **仅 Linux**。Arch：按档位读清单，`pacman -S --needed` 加 `paru -S --needed`；非 Arch 打印跳过后 `exit 0` |
+| `run_onchange_after_30` | `install-macos-packages.sh.tmpl` | **仅 macOS**。`brew bundle` 读 base/full Brewfile；单条清单失败重试一次，失败项汇总后非零退出 |
+| `run_onchange_after_50` | `install-git-tools.sh.tmpl` | 先装 bun（macOS 走 Homebrew，Arch 走 pacman），再用 bun 装 commitizen 与 cz-git |
+| `run_onchange_after_60` | `verify-packages.sh.tmpl` | **仅 macOS**。`brew bundle check` 复验清单，兜住 bundle 退出码为 0 但实际缺包的情况 |
 
-`run_onchange_30` 正文顶部写入了六个清单文件的 sha256，改清单会让脚本内容变化并触发重跑。脚本正文也随 `profile` 变化，切到 full 后 apply 会补装 full 包。脚本通过 `{{ .chezmoi.sourceDir }}` 找到 `packages/`。ARM 上另有过滤：`.chezmoidata.yaml` 的 `arch_tweaks.arm64.pacman_skip` 列出该架构官方仓库没有的包，安装时跳过。
+Linux 与 macOS 的装包脚本拆成两个文件，原因是两者差异太大：macOS 需要 `run_after`（先落 dotfiles，npm/go 才读得到 `.npmrc` / `GOPROXY`）、失败聚合与单次重试；Linux 需要 sudo 一次认证与 Ctrl+C 时终止子进程。混在一个模板里两边都难读。
+
+`run_onchange` 脚本正文顶部写入了对应清单文件的 sha256，改清单会让脚本内容变化并触发重跑。**失败也会重跑**：chezmoi 只在脚本成功后才记下内容哈希，失败时哈希不入状态，下次 `apply` 自动重试（实测 v2.74 / v2.75），无需改清单或 `state delete-bucket`。成功后再 apply 且内容未变才会跳过。脚本通过 `{{ .chezmoi.sourceDir }}` 找到 `packages/`。
 
 改这个脚本时注意两件事：
 
 - **sudo 一次认证、循环内用 `-n`**：逐包调用 `sudo pacman` 时，密码输不上会连续失败，累计 3 次触发 `pam_faillock` 锁账号（`faillock.conf` 默认 3 次 / 600 秒）。所以认证放在 `ensure_sudo` 里做一次，循环里只用 `sudo -n`。
 - **sudo/paru/brew 必须在后台跑再 `wait`**：sudo 等密码时会自己捕获 SIGINT，bash 等前台命令时又会把 trap 压后到命令结束，两者叠加会让 Ctrl+C 完全失效。后台 + `wait` 时 `wait` 可被信号打断，trap 才能立即执行并终止子进程。
 
-脚本显式检查返回值而不用 `set -e` 配合 `|| echo`：退出码 130 表示被信号打断，要中止整个脚本；其他非零才是单个包安装失败，继续下一个。
+脚本显式检查返回值而不用 `set -e` 配合 `|| echo`：退出码 130 表示被信号打断，要中止整个脚本；其他非零才是单个包安装失败，继续下一个，最后汇总非零退出。
 
-`run_once` 只执行一次，`run_onchange` 在脚本内容变化时重跑。执行发生在 apply 阶段，`diff` 和 `status` 只显示不执行。
+`run_once` 只执行一次，`run_onchange` 在脚本内容变化时重跑。执行发生在 apply 阶段，`diff` 和 `status` 只显示不执行。名字里带 `after_` 的脚本在文件落地之后才跑——这就是两个安装脚本都带 `after_` 的原因：`.npmrc`、`.config/go/env` 必须先就位，npm/go 才会用镜像而不是绕代理直连官方源。
 
 ## 包清单
 
@@ -108,7 +112,13 @@ kitty 把 `TERM` 设为 `xterm-kitty`。远端缺这个 terminfo 时，`clear`�
 
 两侧的划分不要求对称：同一个软件在两个平台可以属于不同档位。
 
-非核心仓库的 cask 必须同时写 `tap` 行并把 cask 改成全限定名（`cask "oomol-lab/tap/lockime"`）。裸名只在已 tap 的仓库和核心仓库里查找；核心仓库里存在同名但已被 disable 的 cask（实测：`orca` 的 `disabled: true`，是 Plotly 的图表工具而非这里要的 stablyai/orca），报错信息只说找不到，容易被误判成名字写错。`Brewfile` 里 `trusted: true` 写在 tap 行上。
+非核心仓库的 cask 必须同时写 `tap` 行并把 cask 改成全限定名。裸名只在已 tap 的仓库和核心仓库里查找；核心仓库里存在同名但已被 disable 的 cask（实测：`orca` 的 `disabled: true`，是 Plotly 的图表工具而非这里要的 stablyai/orca），报错信息只说找不到，容易被误判成名字写错。`Brewfile` 里 `trusted: true` 写在 tap 行上。
+
+上游有问题的包不留在清单里（留在里面只会让每台新机首轮必失败，并让 `verify-packages` 永久标红）：
+
+- `qq` 已被 Homebrew 官方 disable（2026-12-02 起，要求签名下载 URL），只能官网手动装
+- `oomol-lab/tap` 的 `Formula/dockswipe.rb` 把 `url` 写在 `on_macos` 里，`brew tap` 的全平台校验判为无效，连带 `lockime` 装不上
+- `zen`（Brewfile `cask "zen"` 与 AUR `zen-browser-bin`）按需求移除
 
 `packages/` 整目录被 ignore，只作为数据源。
 
@@ -164,5 +174,6 @@ rm -rf "${T:?}/home"
 - `private_` 前缀 → 部署后为私有权限
 - `.tmpl` 后缀 → 走 Go 模板
 - 目录名同样按前缀映射（`private_dot_config/kitty/` → `~/.config/kitty/`）
+- 目标路径含空格时**不要加前缀**，直接按字面建目录（`Library/Application Support/go/env.tmpl` → `~/Library/Application Support/go/env`）。`literal_` 是「停止解析其后所有属性」，写成 `literal_private_Library` 会得到字面量目录名 `private_Library`；要私有权限时正确写法是 `private_literal_Library`
 
 `CLAUDE.md` 只有一行 `@AGENTS.md` 导入，规则只写在本文件。

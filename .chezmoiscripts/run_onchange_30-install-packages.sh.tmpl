@@ -1,5 +1,8 @@
+{{- /* Linux 装包。macOS 已拆到 run_onchange_after_30-install-macos-packages.sh，
+       因为那边要 run_after（先落 dotfiles）、失败聚合和单次重试，与 sudo/pacman 的
+       Ctrl+C 处理差异太大，混在一个模板里两边都难读。 */ -}}
 {{- $hashes := "" }}
-{{- range list "base/pacman.txt" "full/pacman.txt" "base/aur.txt" "full/aur.txt" "base/Brewfile" "full/Brewfile" }}
+{{- range list "base/pacman.txt" "full/pacman.txt" "base/aur.txt" "full/aur.txt" }}
 {{- $hashes = printf "%s# manifest %s %s\n" $hashes . (include (joinPath "packages" .) | sha256sum) }}
 {{- end }}
 {{- /* 清单哈希写进脚本正文，改清单同样会改变脚本内容，run_onchange 才会重跑 */}}
@@ -12,6 +15,8 @@
 {{- if $isArm }}
 {{- $skip = join " " .arch_tweaks.arm64.pacman_skip }}
 {{- end }}
+{{- /* 非 Linux 渲染为空（including darwin）：脚本不参与 ignore，空脚本 chezmoi 不执行。
+       用 -}} 修剪换行，让 shebang 落在第一行，否则 macOS exec 报 format error。 */ -}}
 {{- if eq .chezmoi.os "linux" -}}
 #!/bin/bash
 {{ $hashes -}}
@@ -20,7 +25,7 @@ set -uo pipefail
 # 中断处理。两个坑叠加会让 Ctrl+C 失效：
 #   1. sudo 等密码时会自己捕获 SIGINT，Ctrl+C 只让它重新提示一次；
 #   2. bash 等前台命令时会把 trap 压后，而 trap 里 exit 又要先等 wait 返回。
-# 所以 sudo/paru/brew 一律后台启动再 wait（wait 可被信号打断），并且 trap 第一
+# 所以 sudo/paru 一律后台启动再 wait（wait 可被信号打断），并且 trap 第一
 # 件事是解除自身，防止 exit 等待期间再次收到信号导致 trap 重入、提示打印两遍。
 child_pid=""
 on_signal() {
@@ -49,6 +54,10 @@ has_tty() {
 {{ if $isArch -}}
 manifest_dir="{{ .chezmoi.sourceDir }}/packages"
 pacman_skip="{{ $skip }}"
+
+# 单个包失败不立即退出：装上能装的，最后汇总非零退出，让 apply 与日志都看得见
+# 缺了什么（旧实现只打印「跳过」并 exit 0，apply 报成功，缺包只能靠人工 brew bundle check 才发现）。
+failed=()
 
 # sudo 认证只做一次。若对清单里每个包都调一次 sudo，密码输不上会连续失败，
 # 累计 3 次就触发 pam_faillock 锁账号 10 分钟（faillock.conf 默认值）。
@@ -101,6 +110,7 @@ install_pacman() {
         (( rc == 130 )) && exit 130
         if sudo -n true 2>/dev/null; then
             echo "跳过（安装失败）：$pkg" >&2
+            failed+=("$pkg")
         else
             echo "错误：sudo 凭据在安装过程中失效，已中止。重跑 chezmoi apply 会重新认证。" >&2
             exit 1
@@ -128,6 +138,7 @@ install_aur() {
         (( rc == 0 )) && continue
         (( rc == 130 )) && exit 130
         echo "跳过（安装失败）：$pkg" >&2
+        failed+=("$pkg")
     done < <(grep -v '^[[:space:]]*#' "$file" | grep -v '^[[:space:]]*$')
 }
 
@@ -139,50 +150,22 @@ if ensure_sudo; then
     install_pacman "$manifest_dir/full/pacman.txt"
     install_aur "$manifest_dir/full/aur.txt"
 {{- end }}
-    echo "包安装完成。"
 fi
+
+if (( ${#failed[@]} )); then
+    {
+        echo "包安装有失败项："
+        printf '  - %s\n' "${failed[@]}"
+        echo
+        # run_onchange 只在成功后记下这版内容；失败时哈希不入状态，下次 apply 自动重跑。
+        echo "网络或仓库恢复后直接重跑：chezmoi apply。"
+    } >&2
+    exit 1
+fi
+echo "包安装完成。"
 {{ else -}}
 # 非 Arch Linux 没有 pacman/paru，exit 0 让 apply 继续
 echo "非 Arch Linux，跳过包安装。"
 exit 0
 {{ end -}}
-{{- else if eq .chezmoi.os "darwin" -}}
-#!/bin/bash
-{{ $hashes -}}
-set -uo pipefail
-
-# 中断处理同 Linux 分支：brew 放后台 wait，trap 才能立即生效
-child_pid=""
-on_signal() {
-    echo "已中断，停止后续安装。" >&2
-    if [[ -n $child_pid ]]; then
-        kill -TERM "$child_pid" 2>/dev/null || true
-        wait "$child_pid" 2>/dev/null || true
-    fi
-    exit 130
-}
-trap on_signal INT TERM HUP
-
-manifest_dir="{{ .chezmoi.sourceDir }}/packages"
-
-# brew bundle 对不存在的 Brewfile 报错并以非零退出，在 set -e 下会中断整个 apply
-install_brewfile() {
-    local file=$1 rc
-    if [[ ! -f "$file" ]]; then
-        echo "警告: $file 不存在，跳过" >&2
-        return 0
-    fi
-    brew bundle --file="$file" & child_pid=$!
-    wait "$child_pid"; rc=$?
-    child_pid=""
-    (( rc == 0 )) && return 0
-    (( rc == 130 )) && exit 130
-    echo "警告: $file 有安装失败的条目" >&2
-}
-
-install_brewfile "$manifest_dir/base/Brewfile"
-{{ if $full -}}
-install_brewfile "$manifest_dir/full/Brewfile"
-{{ end -}}
-echo "包安装完成。"
 {{- end -}}
