@@ -2,7 +2,6 @@
 linuxqq-nt
 visual-studio-code-bin
 
-zen-browser-bin
 wemeet-bin
 wechat-bin
 zed

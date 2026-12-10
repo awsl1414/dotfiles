@@ -6,10 +6,12 @@ tap "lizardbyte/homebrew", trusted: true
 # 仓库里查找。例如 cask "orca" 会命中核心仓库同名、已被 Homebrew disable 的
 # Plotly 工具，而不是这里要的 stablyai/orca。
 #
-# 已知问题：oomol-lab/tap 的 Formula/dockswipe.rb 把 url 写在 on_macos 里，
-# `brew tap` 的全平台校验会报 "formula requires at least a URL" 并判定 tap
-# 无效。tap 安装成功后 cask 不受影响；在全新机器上首次 Tapping 可能失败。
-tap "oomol-lab/tap", trusted: true
+# 已移除的 tap/包（上游问题，不是本机网络）：
+# - oomol-lab/tap：Formula/dockswipe.rb 把 url 写在 on_macos 里，`brew tap` 的
+#   全平台校验报 "formula requires at least a URL" 并判定 tap 无效，连带 lockime
+#   装不上。上游修复前不写在这，否则每台新机首轮必失败。
+# - neteasemusic：官方 DMG 本身损坏（hdiutil 报「此磁盘映像可能有问题」）。
+#   实测删缓存后重新下载仍是同一坏文件（sha 不变），不是缓存问题。需官网手动装。
 tap "stablyai/orca", trusted: true
 tap "voltiusapp/voltius", trusted: true
 brew "httping"
@@ -27,10 +29,8 @@ cask "chatgpt"
 cask "clash-verge-rev"
 cask "dbx"
 cask "localsend"
-cask "oomol-lab/tap/lockime"
 cask "markdown-preview"
 cask "mitmproxy"
-cask "neteasemusic"
 cask "stablyai/orca/orca"
 cask "telegram-desktop"
 cask "tencent-meeting"
@@ -38,6 +38,5 @@ cask "visual-studio-code"
 cask "voltiusapp/voltius/voltius"
 cask "wpsoffice-cn"
 cask "zed"
-cask "zen"
 go "golang.org/x/tools/gopls"
 npm "typescript-language-server"
