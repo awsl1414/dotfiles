@@ -2,6 +2,8 @@
 linuxqq-nt
 visual-studio-code-bin
 
+ayugram-desktop-bin
+motty-bin
 wemeet-bin
 wechat-bin
 zed

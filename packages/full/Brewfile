@@ -12,8 +12,10 @@ tap "lizardbyte/homebrew", trusted: true
 #   装不上。上游修复前不写在这，否则每台新机首轮必失败。
 # - neteasemusic：官方 DMG 本身损坏（hdiutil 报「此磁盘映像可能有问题」）。
 #   实测删缓存后重新下载仍是同一坏文件（sha 不变），不是缓存问题。需官网手动装。
+# - ayugram：核心仓库同名 cask 已于 2026-09-01 被 disable（fails_gatekeeper_check），
+#   改由社区 tap open-tap/casks 维护（去掉 quarantine 属性），须写 tap 行并用全限定名。
+tap "open-tap/casks", trusted: true
 tap "stablyai/orca", trusted: true
-tap "voltiusapp/voltius", trusted: true
 brew "httping"
 brew "jj"
 brew "linyows/git-untracked/git-untracked"
@@ -31,11 +33,11 @@ cask "dbx"
 cask "localsend"
 cask "markdown-preview"
 cask "mitmproxy"
+cask "motty"
+cask "open-tap/casks/ayugram"
 cask "stablyai/orca/orca"
-cask "telegram-desktop"
 cask "tencent-meeting"
 cask "visual-studio-code"
-cask "voltiusapp/voltius/voltius"
 cask "wpsoffice-cn"
 cask "zed"
 go "golang.org/x/tools/gopls"
