@@ -40,6 +40,17 @@ strip_trailing_spaces smart
 # 比默认多包含冒号，双击可选中 IP:端口、URL 等
 select_by_word_characters :@-./_~?&=%+#
 
+# 链接只在按住 super（macOS 的 cmd）再左键单击时打开，普通点击不跳转。
+# 默认的 left click / shift+left click 会在 selection、prompt 之间处理 link，
+# 这里去掉 link 保留选中与 shell 提示符下移动光标；默认的 ctrl+shift+left
+# 也会打开链接，一并解除，只留 super+left。
+mouse_map left click ungrabbed mouse_handle_click selection prompt
+mouse_map shift+left click grabbed,ungrabbed mouse_handle_click selection prompt
+mouse_map super+left release grabbed,ungrabbed mouse_handle_click link
+mouse_map super+left press grabbed discard_event
+mouse_map ctrl+shift+left release grabbed,ungrabbed
+mouse_map ctrl+shift+left press grabbed
+
 # ---------- 远程控制 ----------
 # socket-only：只接受本机 socket 请求，拒绝来自 TTY 的远程控制请求；
 # shell_integration 默认已启用，无需显式设置。
