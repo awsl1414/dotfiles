@@ -31,3 +31,4 @@ arch_tweaks:
   arm64:
     pacman_skip:
       - ghostty
+      - mise
