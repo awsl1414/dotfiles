@@ -1,0 +1,21 @@
+#!/bin/sh
+# 仅维护 registry 行，保留各机 npm 写入的 allow-scripts 等本地状态。
+# private_ 前缀对应 npm 本身使用的 0600 权限。
+target="registry={{ .mirrors.npm }}"
+
+awk -v target="$target" '
+  BEGIN { replaced = 0 }
+  /^registry=/ {
+    if (!replaced) {
+      print target
+      replaced = 1
+    }
+    next
+  }
+  { print }
+  END {
+    if (!replaced) {
+      print target
+    }
+  }
+'

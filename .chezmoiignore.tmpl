@@ -11,7 +11,7 @@
        macOS 读 ~/Library/Application Support/go/env（`go env GOENV`）。
        两个源文件内容相同，只部署对应平台的那个，避免另一平台留一份死配置。 */}}
 {{- if eq .chezmoi.os "linux" }}
-Library/Application Support/go/
+Library/
 {{- else }}
 .config/go/
 {{- end }}
