@@ -1,5 +1,5 @@
 # full 档：GUI 应用
-linuxqq-nt
+linuxqq
 visual-studio-code-bin
 
 ayugram-desktop-bin
