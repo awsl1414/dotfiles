@@ -1,30 +1,14 @@
 [Added Associations]
-application/x-extension-htm=zen-browser-twilight.desktop;
-application/x-extension-html=zen-browser-twilight.desktop;
-application/x-extension-shtml=zen-browser-twilight.desktop;
-application/x-extension-xht=zen-browser-twilight.desktop;
-application/x-extension-xhtml=zen-browser-twilight.desktop;
-application/xhtml+xml=zen-browser-twilight.desktop;
-text/html=zen-browser-twilight.desktop;
-x-scheme-handler/chrome=zen-browser-twilight.desktop;
 x-scheme-handler/clash=clash-verge.desktop;
 x-scheme-handler/clash-verge=clash-verge.desktop;
-x-scheme-handler/http=com.google.Chrome.desktop;zen-browser-twilight.desktop;
-x-scheme-handler/https=com.google.Chrome.desktop;zen-browser-twilight.desktop;
+x-scheme-handler/http=com.google.Chrome.desktop;
+x-scheme-handler/https=com.google.Chrome.desktop;
 x-scheme-handler/mpv=mpv.desktop;
 x-scheme-handler/vlc=vlc.desktop;
 
 [Default Applications]
-application/x-extension-htm=zen-browser-twilight.desktop
-application/x-extension-html=zen-browser-twilight.desktop
-application/x-extension-shtml=zen-browser-twilight.desktop
-application/x-extension-xht=zen-browser-twilight.desktop
-application/x-extension-xhtml=zen-browser-twilight.desktop
-application/xhtml+xml=zen-browser-twilight.desktop
-text/html=zen-browser-twilight.desktop
 x-scheme-handler/bitwarden=bitwarden.desktop
 x-scheme-handler/ccswitch=cc-switch-handler.desktop
-x-scheme-handler/chrome=zen-browser-twilight.desktop
 x-scheme-handler/clash=clash-verge.desktop;
 x-scheme-handler/clash-verge=clash-verge.desktop;
 x-scheme-handler/claude-cli=claude-code-url-handler.desktop
@@ -35,3 +19,6 @@ x-scheme-handler/mpv=mpv.desktop;
 x-scheme-handler/vlc=vlc.desktop;
 x-scheme-handler/wechatide=wechat-devtools-linux.desktop
 x-scheme-handler/bruno=bruno.desktop
+x-scheme-handler/zcode=zcode.desktop
+x-scheme-handler/apifox=apifox.desktop
+x-scheme-handler/magpie=magpie.desktop
