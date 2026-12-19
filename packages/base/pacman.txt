@@ -18,7 +18,7 @@ ghostty
 kitty-terminfo
 
 # 输入法：fcitx5-im 为 fcitx5/fcitx5-configtool/fcitx5-gtk/fcitx5-qt 组包。
-# 实际输入法引擎为 AUR 的 wowtype-bin
+# 实际输入法引擎为 AUR 的 wowtype-pre-bin
 fcitx5-im
 
 # 音频

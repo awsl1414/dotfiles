@@ -3,7 +3,7 @@
 kache-bin
 
 # 输入法：WowType 拼音输入法（fcitx5 插件 + Rust 引擎）
-wowtype-bin
+wowtype-pre-bin
 
 # 字体：MiSans 简体中文。只装 ttf 与 fontconfig，不装 misans meta 包
 # （meta 会拉入 otf/woff/woff2 与 13 种语言子包）
