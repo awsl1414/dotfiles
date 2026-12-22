@@ -15,6 +15,11 @@ if command -v nvim >/dev/null 2>&1; then
     alias vim="nvim"
 fi
 
+# 检查是否安装 antigravity-cli
+if command -v agy >/dev/null 2>&1; then
+    alias agyx='agy --dangerously-skip-permissions'
+fi
+
 # kitty 的 TERM 是 xterm-kitty，远端没有对应 terminfo 时会报
 # "'xterm-kitty': unknown terminal type."，clear 等命令全部失效。
 # 在 kitty 里用 ssh kitten 连接，它会自动把 terminfo 传到目标机；
